@@ -40,8 +40,10 @@ def _validate_proposal(raw: object) -> PendingAction | None:
         raise ValueError("حقول الإجراء المقترح لا تطابق الحقول المسموحة.")
     if kind == "open_url":
         url = payload["url"]
-        parsed = urlparse(url if isinstance(url, str) else "")
-        if parsed.scheme not in {"http", "https"} or not parsed.netloc or re.search(r"\\s", url):
+        if not isinstance(url, str):
+            raise ValueError("الرابط المقترح غير صالح.")
+        parsed = urlparse(url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc or re.search(r"\s", url):
             raise ValueError("الرابط المقترح غير صالح.")
     elif kind == "open_app":
         if payload["app"] not in {"notepad", "المفكرة", "calculator", "الحاسبة", "explorer", "مستكشف الملفات"}:
