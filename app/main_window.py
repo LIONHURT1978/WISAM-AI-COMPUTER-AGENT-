@@ -97,6 +97,14 @@ class MainWindow(QMainWindow):
             except Exception as exc:
                 QMessageBox.critical(self, "تعذر حفظ الإعدادات", f"لم يتم حفظ الإعدادات: {exc}")
 
+    def start_windows_dictation(self) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            return
+        self.prompt.setFocus()
+        QApplication.processEvents()
+        QTimer.singleShot(250, lambda: pyautogui.hotkey("win", "h"))
+        self.status.setText("الإملاء الصوتي من Windows جاهز. تحدث، ثم اضغط إرسال.")
+
     def submit_prompt(self) -> None:
         text = self.prompt.text().strip()
         if not text or (self.worker is not None and self.worker.isRunning()):
