@@ -56,7 +56,8 @@ def test_type_text_keeps_clipboard_until_paste_is_processed(monkeypatch):
     assert result == "تم لصق النص في النافذة النشطة."
     assert events == [
         ("copy", "مرحباً وسام"),
+        ("sleep", 0.25),
         ("hotkey", ("ctrl", "v")),
-        ("sleep", 0.6),
+        ("sleep", 1.5),
         ("copy", "previous clipboard"),
     ]
