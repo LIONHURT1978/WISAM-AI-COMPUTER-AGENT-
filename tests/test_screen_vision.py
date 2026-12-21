@@ -150,6 +150,11 @@ def test_validates_ordered_multi_step_action_plan():
     assert [action.kind for action in actions] == ["open_app", "type_text"]
 
 
-def test_rejects_multi_step_plan_with_too_many_actions():
+def test_allows_multi_step_plan_up_to_ten_actions():
+    raw = [{"kind": "search_files", "description": "بحث", "payload": {"query": "report"}}] * 10
+    assert len(_validate_proposal(raw)) == 10
+
+
+def test_rejects_multi_step_plan_with_more_than_ten_actions():
     with pytest.raises(ValueError):
-        _validate_proposal([None] * 6)
+        _validate_proposal([None] * 11)
