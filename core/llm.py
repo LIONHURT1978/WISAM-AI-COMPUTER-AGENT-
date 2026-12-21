@@ -44,6 +44,23 @@ def _validate_proposal(raw: object) -> PendingAction | None:
     return action
 
 
+def _build_user_content(user_text: str, screenshot_bytes: bytes | None = None) -> str | list[dict]:
+    if screenshot_bytes is None:
+        return user_text[:6000]
+    if not isinstance(screenshot_bytes, bytes) or not screenshot_bytes:
+        raise ValueError("صورة الشاشة غير صالحة.")
+    if len(screenshot_bytes) > 8 * 1024 * 1024:
+        raise ValueError("حجم صورة الشاشة أكبر من الحد المسموح.")
+    encoded_image = base64.b64encode(screenshot_bytes).decode("ascii")
+    return [
+        {"type": "text", "text": user_text[:6000]},
+        {
+            "type": "image_url",
+            "image_url": {"url": f"data:image/png;base64,{encoded_image}"},
+        },
+    ]
+
+
 def ask_model(
     config: AppConfig,
     user_text: str,
@@ -57,22 +74,7 @@ def ask_model(
     if parsed_endpoint.scheme not in {"http", "https"} or not parsed_endpoint.netloc:
         raise ValueError("عنوان API يجب أن يبدأ بـ http:// أو https://")
 
-    user_content: str | list[dict]
-    if screenshot_bytes is None:
-        user_content = user_text[:6000]
-    else:
-        if not isinstance(screenshot_bytes, bytes) or not screenshot_bytes:
-            raise ValueError("صورة الشاشة غير صالحة.")
-        if len(screenshot_bytes) > 8 * 1024 * 1024:
-            raise ValueError("حجم صورة الشاشة أكبر من الحد المسموح.")
-        encoded_image = base64.b64encode(screenshot_bytes).decode("ascii")
-        user_content = [
-            {"type": "text", "text": user_text[:6000]},
-            {
-                "type": "image_url",
-                "image_url": {"url": f"data:image/png;base64,{encoded_image}"},
-            },
-        ]
+    user_content = _build_user_content(user_text, screenshot_bytes)
 
     headers = {
         "Authorization": f"Bearer {config.api_key}",
