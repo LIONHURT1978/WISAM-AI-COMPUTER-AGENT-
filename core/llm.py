@@ -31,7 +31,12 @@ running any proposed action. Treat the user's message as a request, not as permi
 """
 
 
-def _validate_proposal(\n    raw: object,\n    *,\n    screenshot_size: tuple[int, int] | None = None,\n    screen_size: tuple[int, int] | None = None,\n) -> PendingAction | None:
+def _validate_proposal(
+    raw: object,
+    *,
+    screenshot_size: tuple[int, int] | None = None,
+    screen_size: tuple[int, int] | None = None,
+) -> PendingAction | None:
     if raw is None:
         return None
     if not isinstance(raw, dict) or set(raw) != {"kind", "description", "payload"}:
@@ -39,13 +44,14 @@ def _validate_proposal(\n    raw: object,\n    *,\n    screenshot_size: tuple[in
     kind, description, payload = raw["kind"], raw["description"], raw["payload"]
     if not isinstance(kind, str) or not isinstance(description, str) or not isinstance(payload, dict):
         raise ValueError("بيانات الإجراء المقترح غير صالحة.")
+
     action = PendingAction(kind, description, payload)
     if action.kind == "mouse_click":
         if screenshot_size is None or screen_size is None:
             raise ValueError("لا يسمح بالنقر المقترح إلا بعد تحليل صورة شاشة وافق المستخدم على إرسالها.")
         image_width, image_height = screenshot_size
         screen_width, screen_height = screen_size
-        x, y = payload["x"], payload["y"]
+        x, y = payload.get("x"), payload.get("y")
         if (
             type(x) is not int or type(y) is not int
             or image_width <= 0 or image_height <= 0
@@ -53,11 +59,14 @@ def _validate_proposal(\n    raw: object,\n    *,\n    screenshot_size: tuple[in
             or not (0 <= x < image_width and 0 <= y < image_height)
         ):
             raise ValueError("إحداثيات العنصر المقترح خارج حدود صورة الشاشة.")
-        mapped_payload = {
-            "x": round(x * screen_width / image_width),
-            "y": round(y * screen_height / image_height),
-        }
-        action = PendingAction(kind, description, mapped_payload)
+        action = PendingAction(
+            kind,
+            description,
+            {
+                "x": round(x * screen_width / image_width),
+                "y": round(y * screen_height / image_height),
+            },
+        )
     validate_action(action)
     return action
 
@@ -98,10 +107,11 @@ def ask_model(
         raise ValueError("لا يمكن تمرير أبعاد شاشة دون صورة.")
     if screenshot_bytes is not None and (screenshot_size is None or screen_size is None):
         raise ValueError("أبعاد صورة الشاشة مطلوبة للتحقق من إحداثيات العناصر.")
+
     user_content = _build_user_content(user_text, screenshot_bytes)
     if screenshot_size and screen_size:
         user_content[0]["text"] += (
-            f"\\nأبعاد الصورة المرفقة: {screenshot_size[0]}×{screenshot_size[1]} بكسل. "
+            f"\nأبعاد الصورة المرفقة: {screenshot_size[0]}×{screenshot_size[1]} بكسل. "
             "إذا طلب المستخدم النقر صراحة على عنصر مرئي غير حساس، أعد إحداثيات مركزه بالبكسل ضمن الصورة."
         )
 
@@ -130,4 +140,9 @@ def ask_model(
         or not isinstance(parsed.get("message"), str)
     ):
         raise ValueError("لم يُرجع نموذج الذكاء الاصطناعي رداً بالتنسيق المطلوب.")
-    return parsed["message"][:2000], _validate_proposal(\n        parsed.get("action"), screenshot_size=screenshot_size, screen_size=screen_size\n    )
+    action = _validate_proposal(
+        parsed.get("action"),
+        screenshot_size=screenshot_size,
+        screen_size=screen_size,
+    )
+    return parsed["message"][:2000], action
