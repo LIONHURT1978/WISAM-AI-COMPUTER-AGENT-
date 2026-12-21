@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 import re
 
 
-ActionKind = Literal["open_url", "open_app", "search_files", "create_text_file", "open_file"]
+ActionKind = Literal["open_url", "open_app", "search_files", "create_text_file", "open_file", "type_text", "press_key", "hotkey", "mouse_click"]
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,7 @@ class PendingAction:
 
 ALLOWED_ACTIONS: set[str] = {
     "open_url", "open_app", "search_files", "create_text_file", "open_file",
+    "type_text", "press_key", "hotkey", "mouse_click",
 }
 SAFE_APPS = {
     "notepad", "المفكرة", "calculator", "الحاسبة", "explorer", "مستكشف الملفات",
