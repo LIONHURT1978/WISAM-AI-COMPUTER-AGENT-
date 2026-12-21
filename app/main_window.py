@@ -1,28 +1,33 @@
-from PySide6.QtCore import QThread, Signal, Qt, QTimer
+from PySide6.QtCore import QBuffer, QIODevice, QThread, Signal, Qt, QTimer
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-    QPushButton, QTextEdit, QVBoxLayout, QWidget
+    QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
+    QMainWindow, QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget,
 )
+
+import pyautogui
 
 from app.settings_dialog import SettingsDialog
 from core.agent import Agent
 from core.config import load_config, save_config
 from core.llm import ask_model
-import pyautogui
 
 
 class AIWorker(QThread):
     completed = Signal(str, object)
     failed = Signal(str)
 
-    def __init__(self, config, prompt: str) -> None:
+    def __init__(self, config, prompt: str, screenshot_bytes: bytes | None = None) -> None:
         super().__init__()
         self.config = config
         self.prompt_text = prompt
+        self.screenshot_bytes = screenshot_bytes
 
     def run(self) -> None:
         try:
-            message, action = ask_model(self.config, self.prompt_text)
+            message, action = ask_model(
+                self.config, self.prompt_text, screenshot_bytes=self.screenshot_bytes
+            )
             self.completed.emit(message, action)
         except Exception as exc:
             self.failed.emit(str(exc))
@@ -35,7 +40,7 @@ class MainWindow(QMainWindow):
         self.agent = Agent(self.config)
         self.worker = None
         self.setWindowTitle("WISAM AI | وكيل الحاسوب")
-        self.resize(980, 680)
+        self.resize(1000, 700)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
 
         root = QWidget()
@@ -60,13 +65,20 @@ class MainWindow(QMainWindow):
 
         row = QHBoxLayout()
         self.prompt = QLineEdit()
-        self.prompt.setPlaceholderText("مثال: افتح موقع GitHub أو أنشئ ملفاً...")
+        self.prompt.setPlaceholderText("مثال: افتح موقع GitHub أو اشرح ما يظهر على الشاشة...")
         self.prompt.returnPressed.connect(self.submit_prompt)
         row.addWidget(self.prompt, 1)
+
         self.voice_button = QPushButton("🎙 إملاء صوتي")
-        self.voice_button.setToolTip("يفتح الإملاء الصوتي المدمج في Windows (Win + H) داخل مربع الكتابة.")
+        self.voice_button.setToolTip("يفتح الإملاء الصوتي المدمج في Windows باستخدام Win + H.")
         self.voice_button.clicked.connect(self.start_windows_dictation)
         row.addWidget(self.voice_button)
+
+        self.screen_button = QPushButton("تحليل الشاشة")
+        self.screen_button.setToolTip("التقاط صورة للشاشة ومراجعتها قبل إرسالها إلى مزود الذكاء الاصطناعي.")
+        self.screen_button.clicked.connect(self.capture_screen_for_analysis)
+        row.addWidget(self.screen_button)
+
         self.send_button = QPushButton("إرسال")
         self.send_button.clicked.connect(self.submit_prompt)
         row.addWidget(self.send_button)
@@ -77,10 +89,13 @@ class MainWindow(QMainWindow):
         layout.addWidget(stop)
 
         self.setCentralWidget(root)
-        self.append_message("النظام", "مرحباً! أنا WISAM AI. سأعرض عليك أي إجراء قبل تنفيذه.")
+        self.append_message(
+            "النظام",
+            "مرحباً! أنا WISAM AI. يمكنك طلب تحليل الشاشة، ولن تُرسل صورتها إلا بعد موافقتك.",
+        )
 
     def append_message(self, speaker: str, message: str) -> None:
-        safe = (message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+        safe = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         self.conversation.append(f"<b>{speaker}:</b> {safe}")
 
     def open_settings(self) -> None:
@@ -92,7 +107,10 @@ class MainWindow(QMainWindow):
             self.config.api_key = api_key
             try:
                 save_config(self.config)
-                self.append_message("النظام", "تم حفظ الإعدادات محلياً. مفتاح API محفوظ في مخزن بيانات اعتماد النظام.")
+                self.append_message(
+                    "النظام",
+                    "تم حفظ الإعدادات محلياً. مفتاح API محفوظ في مخزن بيانات اعتماد النظام.",
+                )
                 self.status.setText("تم حفظ الإعدادات.")
             except Exception as exc:
                 QMessageBox.critical(self, "تعذر حفظ الإعدادات", f"لم يتم حفظ الإعدادات: {exc}")
@@ -104,6 +122,84 @@ class MainWindow(QMainWindow):
         QApplication.processEvents()
         QTimer.singleShot(250, lambda: pyautogui.hotkey("win", "h"))
         self.status.setText("الإملاء الصوتي من Windows جاهز. تحدث، ثم اضغط إرسال.")
+
+    def _capture_screen_bytes(self) -> tuple[QPixmap, bytes]:
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            raise RuntimeError("لم يتم العثور على شاشة لالتقاط صورتها.")
+        pixmap = screen.grabWindow(0)
+        if pixmap.isNull():
+            raise RuntimeError("تعذر التقاط صورة الشاشة.")
+        preview = pixmap.scaled(
+            1600, 1000,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        buffer = QBuffer()
+        if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+            raise RuntimeError("تعذر تجهيز صورة الشاشة.")
+        try:
+            if not preview.save(buffer, "PNG"):
+                raise RuntimeError("تعذر تحويل صورة الشاشة.")
+            image_bytes = bytes(buffer.data())
+        finally:
+            buffer.close()
+        return preview, image_bytes
+
+    def capture_screen_for_analysis(self) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            return
+        if not self.config.base_url.strip() or not self.config.model.strip() or not self.config.api_key.strip():
+            QMessageBox.information(
+                self, "إعداد الذكاء الاصطناعي",
+                "أدخل عنوان API واسم النموذج ومفتاح API أولاً من الإعدادات.",
+            )
+            return
+        try:
+            preview, image_bytes = self._capture_screen_bytes()
+        except Exception as exc:
+            QMessageBox.critical(self, "تعذر التقاط الشاشة", str(exc))
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("مراجعة صورة الشاشة قبل الإرسال")
+        dialog.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dialog.resize(900, 650)
+        dialog_layout = QVBoxLayout(dialog)
+        notice = QLabel(
+            "راجع الصورة أدناه. إذا وافقت، ستُرسل صورة الشاشة إلى مزود API المحدد في الإعدادات لتحليلها. "
+            "قد تحتوي الصورة على معلومات شخصية أو سرية."
+        )
+        notice.setWordWrap(True)
+        dialog_layout.addWidget(notice)
+
+        image_label = QLabel()
+        image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        image_label.setPixmap(
+            preview.scaled(
+                860, 500,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+        dialog_layout.addWidget(image_label, 1)
+
+        buttons = QDialogButtonBox()
+        send_button = buttons.addButton("أوافق، أرسل الصورة للتحليل", QDialogButtonBox.ButtonRole.AcceptRole)
+        cancel_button = buttons.addButton("إلغاء", QDialogButtonBox.ButtonRole.RejectRole)
+        send_button.clicked.connect(dialog.accept)
+        cancel_button.clicked.connect(dialog.reject)
+        dialog_layout.addWidget(buttons)
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.append_message("النظام", "وافقت على إرسال صورة الشاشة إلى مزود الذكاء الاصطناعي.")
+            self.start_ai_request(
+                "حلل صورة الشاشة الحالية. اشرح ما يظهر فيها باللغة العربية، وحدد العناصر أو الأخطاء المرئية. "
+                "لا تفترض أنك تستطيع تنفيذ أي إجراء دون طلب موافقة منفصلة.",
+                screenshot_bytes=image_bytes,
+            )
+        else:
+            self.append_message("النظام", "تم إلغاء إرسال صورة الشاشة. لم تُرسل الصورة.")
 
     def submit_prompt(self) -> None:
         text = self.prompt.text().strip()
@@ -117,15 +213,22 @@ class MainWindow(QMainWindow):
             self.confirm_action(result.action)
             return
         if self.config.base_url.strip() and self.config.model.strip() and self.config.api_key.strip():
-            self.status.setText("يفكر WISAM AI...")
-            self.send_button.setEnabled(False)
-            self.worker = AIWorker(self.config, text)
-            self.worker.completed.connect(self.on_ai_completed)
-            self.worker.failed.connect(self.on_ai_failed)
-            self.worker.finished.connect(self.on_worker_finished)
-            self.worker.start()
+            self.start_ai_request(text)
         else:
             self.append_message("WISAM AI", result.message)
+
+    def start_ai_request(self, prompt: str, screenshot_bytes: bytes | None = None) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            return
+        self.status.setText("يفكر WISAM AI...")
+        self.send_button.setEnabled(False)
+        self.screen_button.setEnabled(False)
+        self.voice_button.setEnabled(False)
+        self.worker = AIWorker(self.config, prompt, screenshot_bytes)
+        self.worker.completed.connect(self.on_ai_completed)
+        self.worker.failed.connect(self.on_ai_failed)
+        self.worker.finished.connect(self.on_worker_finished)
+        self.worker.start()
 
     def on_ai_completed(self, message: str, action: object) -> None:
         self.append_message("WISAM AI", message)
@@ -134,21 +237,29 @@ class MainWindow(QMainWindow):
 
     def on_ai_failed(self, error: str) -> None:
         self.append_message("خطأ", f"تعذر الاتصال بنموذج الذكاء الاصطناعي: {error}")
-        self.append_message("النظام", "تحقق من عنوان API واسم النموذج ومفتاح API والاتصال بالإنترنت.")
+        self.append_message(
+            "النظام",
+            "قد لا يدعم النموذج تحليل الصور. تحقق من دعم الرؤية في مزود API واسم النموذج.",
+        )
 
     def on_worker_finished(self) -> None:
         self.send_button.setEnabled(True)
+        self.screen_button.setEnabled(True)
+        self.voice_button.setEnabled(True)
         self.status.setText("جاهز لاستقبال طلب جديد.")
         self.worker = None
 
     def confirm_action(self, action) -> None:
+        warning = (
+            f"{action.description}\n\n"
+            "تنبيه: قد تؤثر الكتابة أو النقر على النافذة النشطة حالياً. "
+            "تأكد من أن النافذة والمؤشر في المكان الصحيح.\n\n"
+            "هل توافق على التنفيذ؟"
+        )
         answer = QMessageBox.question(
-            self, "تأكيد تنفيذ الإجراء",
-            f"{action.description}
-
-تنبيه: قد تؤثر الكتابة أو النقر على النافذة النشطة حالياً. تأكد من أن النافذة والمؤشر في المكان الصحيح.
-
-هل توافق على التنفيذ؟",
+            self,
+            "تأكيد تنفيذ الإجراء",
+            warning,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -165,5 +276,7 @@ class MainWindow(QMainWindow):
         self.agent.request_stop()
         if self.worker is not None and self.worker.isRunning():
             self.worker.requestInterruption()
-        self.status.setText("تم طلب إيقاف المهمة. قد يستمر طلب الشبكة الحالي حتى انتهاء مهلة الاتصال.")
+        self.status.setText(
+            "تم طلب إيقاف المهمة. قد يستمر طلب الشبكة الحالي حتى انتهاء مهلة الاتصال."
+        )
         self.append_message("النظام", "تم تسجيل طلب الإيقاف. لن تُنفذ أي أداة دون موافقتك.")
