@@ -17,19 +17,33 @@ SAFE_APPS = {
 }
 
 
+def _allowed_user_folders() -> list[Path]:
+    home = Path.home()
+    return [(home / name).resolve() for name in ("Desktop", "Documents", "Downloads")]
+
+
+def _resolve_user_file(raw_path: str) -> Path:
+    candidate = Path(raw_path).expanduser().resolve(strict=True)
+    if not candidate.is_file():
+        raise ValueError("المسار المحدد ليس ملفاً عادياً.")
+    if not any(candidate == root or root in candidate.parents for root in _allowed_user_folders()):
+        raise ValueError("يسمح بفتح الملفات من سطح المكتب والمستندات والتنزيلات فقط.")
+    return candidate
+
+
 def execute_action(action: PendingAction) -> str:
     validate_action(action)
     data = action.payload
 
     if action.kind == "open_url":
-        url = str(data.get("url", "")).strip()
+        url = data["url"].strip()
         if not re.fullmatch(r"https?://[^\s]+", url, flags=re.IGNORECASE):
             raise ValueError("الرابط غير صالح. استخدم رابطاً يبدأ بـ http أو https.")
         webbrowser.open(url)
         return f"تم فتح الرابط: {url}"
 
     if action.kind == "open_app":
-        app_name = str(data.get("app", "")).strip().lower()
+        app_name = data["app"].strip().lower()
         executable = SAFE_APPS.get(app_name)
         if not executable:
             raise ValueError("هذا التطبيق غير موجود ضمن قائمة التطبيقات المسموح بها حالياً.")
@@ -37,12 +51,10 @@ def execute_action(action: PendingAction) -> str:
         return f"تم تشغيل: {app_name}"
 
     if action.kind == "search_files":
-        query = str(data.get("query", "")).strip().lower()
-        if not query or len(query) > 100:
-            raise ValueError("اكتب كلمة بحث صحيحة.")
+        query = data["query"].strip().lower()
         home = Path.home()
         matches: list[str] = []
-        for base in (home / "Desktop", home / "Documents", home / "Downloads"):
+        for base in _allowed_user_folders():
             if not base.exists():
                 continue
             try:
@@ -57,11 +69,17 @@ def execute_action(action: PendingAction) -> str:
                 break
         return "لم يتم العثور على نتائج." if not matches else "\n".join(matches)
 
+    if action.kind == "open_file":
+        target = _resolve_user_file(data["path"])
+        if os.name == "nt":
+            os.startfile(str(target))
+        else:
+            raise RuntimeError("فتح الملفات بهذه الأداة مدعوم حالياً على Windows فقط.")
+        return f"تم فتح الملف: {target}"
+
     if action.kind == "create_text_file":
-        filename = Path(str(data.get("filename", "ملاحظة.txt")).strip()).name
-        content = str(data.get("content", ""))
-        if len(content) > 100_000:
-            raise ValueError("المحتوى أكبر من الحد المسموح.")
+        filename = data["filename"]
+        content = data["content"]
         target_dir = Path.home() / "Documents" / "WISAM AI"
         target_dir.mkdir(parents=True, exist_ok=True)
         target = target_dir / filename
