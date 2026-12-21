@@ -11,6 +11,7 @@ from app.settings_dialog import SettingsDialog
 from core.agent import Agent
 from core.config import load_config, save_config
 from core.llm import ask_model
+from core.safety import is_safe_sequence_newline
 
 
 class AIWorker(QThread):
@@ -308,7 +309,7 @@ class MainWindow(QMainWindow):
             return
         action = actions[index]
         self.append_message("النظام", f"تنفيذ الخطوة {index + 1} من {len(actions)}: {action.description}")
-        if not self._is_autonomous_safe(action):
+        if not self._is_autonomous_safe(action) and not is_safe_sequence_newline(actions, index):
             self.append_message("النظام", "توقفت المهمة عند خطوة تحتاج إلى تأكيد مستقل حفاظاً على سلامة الجهاز.")
             self._confirm_single_sensitive_action(action)
             return
