@@ -103,3 +103,19 @@ def validate_action(action: PendingAction) -> None:
         allowed_roots = [(home / name).resolve() for name in ("Desktop", "Documents", "Downloads")]
         if not any(candidate == root or root in candidate.parents for root in allowed_roots):
             raise ValueError("يسمح بفتح الملفات من سطح المكتب والمستندات والتنزيلات فقط.")
+
+
+def is_safe_sequence_newline(actions: list[PendingAction], index: int) -> bool:
+    """Allow Enter only as a line break between two explicit typing steps."""
+    if not isinstance(actions, list) or not (0 < index < len(actions) - 1):
+        return False
+    current, previous, following = actions[index], actions[index - 1], actions[index + 1]
+    return (
+        isinstance(current, PendingAction)
+        and current.kind == "press_key"
+        and str(current.payload.get("key", "")).lower() == "enter"
+        and isinstance(previous, PendingAction)
+        and previous.kind == "type_text"
+        and isinstance(following, PendingAction)
+        and following.kind == "type_text"
+    )
