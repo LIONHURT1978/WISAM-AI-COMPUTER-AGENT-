@@ -4,8 +4,13 @@ import subprocess
 import webbrowser
 from pathlib import Path
 
+import pyautogui
+
 from core.safety import PendingAction, validate_action
 
+
+pyautogui.FAILSAFE = True
+pyautogui.PAUSE = 0.15
 
 SAFE_APPS = {
     "notepad": "notepad.exe",
@@ -87,5 +92,26 @@ def execute_action(action: PendingAction) -> str:
             raise FileExistsError("يوجد ملف بهذا الاسم. لم يتم استبداله.")
         target.write_text(content, encoding="utf-8")
         return f"تم إنشاء الملف: {target}"
+
+    if action.kind == "type_text":
+        pyautogui.write(data["text"], interval=0.015)
+        return "تمت كتابة النص في النافذة النشطة."
+
+    if action.kind == "press_key":
+        key = "esc" if data["key"].lower() == "escape" else data["key"].lower()
+        pyautogui.press(key)
+        return f"تم الضغط على المفتاح: {key}"
+
+    if action.kind == "hotkey":
+        pyautogui.hotkey(*[key.lower() for key in data["keys"]])
+        return f"تم تنفيذ اختصار لوحة المفاتيح: {' + '.join(data['keys'])}"
+
+    if action.kind == "mouse_click":
+        width, height = pyautogui.size()
+        x, y = data["x"], data["y"]
+        if x >= width or y >= height:
+            raise ValueError(f"الإحداثيات خارج مساحة الشاشة الحالية ({width}×{height}).")
+        pyautogui.click(x=x, y=y, clicks=1, button="left")
+        return f"تم النقر مرة واحدة عند الإحداثيات ({x}, {y})."
 
     raise ValueError("نوع الإجراء غير مدعوم.")
