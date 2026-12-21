@@ -204,7 +204,7 @@ class MainWindow(QMainWindow):
                 user_screen_request = "حلل صورة الشاشة الحالية واشرح ما يظهر فيها باللغة العربية."
             self.append_message("النظام", "وافقت على إرسال صورة الشاشة إلى مزود الذكاء الاصطناعي.")
             self.start_ai_request(
-                user_screen_request + " لا تنفذ أي إجراء دون طلب موافقة منفصلة.",
+                user_screen_request + " نفّذ تلقائياً الخطوات الآمنة المطلوبة صراحةً، وتوقف عند أي إجراء حساس أو غير واضح.",
                 screenshot_bytes=image_bytes, screenshot_size=screenshot_size, screen_size=screen_size,
             )
         else:
@@ -264,7 +264,10 @@ class MainWindow(QMainWindow):
 
     def confirm_action(self, action) -> None:
         if isinstance(action, list):
-            self._confirm_action_sequence(action, 0)
+            self._run_action_sequence(action, 0)
+            return
+        if self._is_autonomous_safe(action):
+            self._run_action_sequence([action], 0)
             return
         action_details = action.description
         if action.kind == "mouse_click":
@@ -291,34 +294,50 @@ class MainWindow(QMainWindow):
         else:
             self.append_message("النظام", "تم إلغاء الإجراء بناءً على اختيارك.")
 
-    def _confirm_action_sequence(self, actions, index: int) -> None:
+    @staticmethod
+    def _is_autonomous_safe(action) -> bool:
+        # Only bounded, allowlisted tasks run without a prompt.
+        return action.kind in {
+            "open_app", "type_text", "search_files", "open_url",
+            "open_file", "create_text_file",
+        }
+
+    def _run_action_sequence(self, actions, index: int) -> None:
         if index >= len(actions):
-            self.append_message("النظام", "اكتملت جميع خطوات المهمة.")
+            self.append_message("النظام", "اكتملت جميع خطوات المهمة تلقائياً.")
             return
         action = actions[index]
-        self.append_message("النظام", f"الخطوة {index + 1} من {len(actions)}: {action.description}")
-        details = action.description
-        if action.kind == "mouse_click":
-            details += f"\\nموقع النقرة على الشاشة: ({action.payload['x']}, {action.payload['y']})"
-        answer = QMessageBox.question(
-            self,
-            "تأكيد خطوة من المهمة",
-            f"{details}\\n\\nهل توافق على تنفيذ هذه الخطوة؟",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            self.append_message("النظام", "أُلغيت هذه الخطوة وتوقفت بقية خطوات المهمة.")
+        self.append_message("النظام", f"تنفيذ الخطوة {index + 1} من {len(actions)}: {action.description}")
+        if not self._is_autonomous_safe(action):
+            self.append_message("النظام", "توقفت المهمة عند خطوة تحتاج إلى تأكيد مستقل حفاظاً على سلامة الجهاز.")
+            self._confirm_single_sensitive_action(action)
             return
         try:
             outcome = self.agent.execute(action)
             self.append_message("النتيجة", outcome)
         except Exception as exc:
-            self.append_message("خطأ", f"تعذر تنفيذ الخطوة: {exc}. تم إيقاف بقية الخطوات.")
+            self.append_message("خطأ", f"فشلت الخطوة: {exc}. تم إيقاف بقية المهمة.")
             return
-        # Wait for Windows to create/focus a newly launched app before typing.
-        delay_ms = 1100 if action.kind == "open_app" else 250
-        QTimer.singleShot(delay_ms, lambda: self._confirm_action_sequence(actions, index + 1))
+        delay_ms = 1400 if action.kind == "open_app" else 350
+        QTimer.singleShot(delay_ms, lambda: self._run_action_sequence(actions, index + 1))
+
+    def _confirm_single_sensitive_action(self, action) -> None:
+        details = action.description
+        if action.kind == "mouse_click":
+            details += f"\\nإحداثيات النقرة: ({action.payload['x']}, {action.payload['y']})"
+        answer = QMessageBox.question(
+            self, "تأكيد إجراء حساس",
+            f"{details}\\n\\nهذا الإجراء يحتاج موافقتك. هل تريد المتابعة؟",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            try:
+                self.append_message("النتيجة", self.agent.execute(action))
+            except Exception as exc:
+                self.append_message("خطأ", f"تعذر تنفيذ الإجراء: {exc}")
+        else:
+            self.append_message("النظام", "تم إلغاء الإجراء الحساس.")
 
     def stop_agent(self) -> None:
         self.agent.request_stop()
@@ -327,4 +346,4 @@ class MainWindow(QMainWindow):
         self.status.setText(
             "تم طلب إيقاف المهمة. قد يستمر طلب الشبكة الحالي حتى انتهاء مهلة الاتصال."
         )
-        self.append_message("النظام", "تم تسجيل طلب الإيقاف. لن تُنفذ أي أداة دون موافقتك.")
+        self.append_message("النظام", "تم تسجيل طلب الإيقاف. لن تُنفذ خطوات إضافية.")
