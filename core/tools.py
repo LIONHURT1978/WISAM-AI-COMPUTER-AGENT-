@@ -1,6 +1,7 @@
 import os
 import re
 import subprocess
+import time
 import webbrowser
 from pathlib import Path
 
@@ -96,6 +97,8 @@ def execute_action(action: PendingAction) -> str:
 
     if action.kind == "type_text":
         # Clipboard paste supports Arabic and other Unicode text on Windows.
+        # Windows handles Ctrl+V asynchronously; restoring the old clipboard
+        # immediately can replace the text before the target app reads it.
         try:
             previous_clipboard = pyperclip.paste()
         except Exception:
@@ -103,6 +106,9 @@ def execute_action(action: PendingAction) -> str:
         pyperclip.copy(data["text"])
         try:
             pyautogui.hotkey("ctrl", "v")
+            # Give the foreground application enough time to consume the
+            # clipboard data before restoring the user's previous clipboard.
+            time.sleep(0.6)
         finally:
             if previous_clipboard is not None:
                 pyperclip.copy(previous_clipboard)
