@@ -27,3 +27,36 @@ def test_mouse_click_requires_integer_coordinates():
     validate_action(PendingAction("mouse_click", "نقرة", {"x": 100, "y": 200}))
     with pytest.raises(ValueError):
         validate_action(PendingAction("mouse_click", "نقرة", {"x": "100", "y": 200}))
+
+
+
+def test_type_text_keeps_clipboard_until_paste_is_processed(monkeypatch):
+    import core.tools as tools
+
+    events = []
+    clipboard = {"value": "previous clipboard"}
+
+    monkeypatch.setattr(tools.pyperclip, "paste", lambda: clipboard["value"])
+    monkeypatch.setattr(
+        tools.pyperclip,
+        "copy",
+        lambda value: (events.append(("copy", value)), clipboard.__setitem__("value", value)),
+    )
+    monkeypatch.setattr(
+        tools.pyautogui,
+        "hotkey",
+        lambda *keys: events.append(("hotkey", keys)),
+    )
+    monkeypatch.setattr(tools.time, "sleep", lambda seconds: events.append(("sleep", seconds)))
+
+    result = tools.execute_action(
+        PendingAction("type_text", "كتابة نص عربي", {"text": "مرحباً وسام"})
+    )
+
+    assert result == "تم لصق النص في النافذة النشطة."
+    assert events == [
+        ("copy", "مرحباً وسام"),
+        ("hotkey", ("ctrl", "v")),
+        ("sleep", 0.6),
+        ("copy", "previous clipboard"),
+    ]
