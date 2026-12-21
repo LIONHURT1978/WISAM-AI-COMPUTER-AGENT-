@@ -40,6 +40,13 @@ class Agent:
             "مستكشف الملفات": "مستكشف الملفات",
             "explorer": "explorer",
         }
+        # Route combined launch-and-type requests to the AI planner; the local
+        # shortcut handler otherwise returns after launching the application.
+        asks_to_type = any(word in lowered for word in ("اكتب", "واكتب", "type", "write"))
+        asks_to_open_app = any(alias in lowered for alias in app_aliases)
+        if asks_to_type and asks_to_open_app:
+            return AgentResult("سأخطط لفتح التطبيق ثم الكتابة داخله، وسأطلب موافقتك على كل خطوة.")
+
         for alias, app in app_aliases.items():
             if alias in lowered:
                 return AgentResult(
@@ -58,8 +65,7 @@ class Agent:
 
         return AgentResult(
             "أستطيع حالياً فتح مواقع محددة، وتشغيل المفكرة أو الحاسبة أو مستكشف الملفات، "
-            "والبحث عن الملفات. ربط نموذج الذكاء الاصطناعي وتنفيذ المهام متعددة الخطوات "
-            "قيد التطوير في المرحلة التالية."
+            "والبحث عن الملفات. ربط نموذج الذكاء الاصطناعي وتنفيذ المهام متعددة الخطوات عند ضبط إعدادات API."
         )
 
     def execute(self, action: PendingAction) -> str:
