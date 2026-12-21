@@ -31,9 +31,13 @@ jobs:
       - name: Build desktop executable
         run: pyinstaller --noconfirm --clean --windowed --name "WISAM-AI-COMPUTER-AGENT" main.py
 
+      - name: Package portable Windows build
+        shell: pwsh
+        run: Compress-Archive -Path "dist/WISAM-AI-COMPUTER-AGENT/*" -DestinationPath "dist/WISAM-AI-COMPUTER-AGENT-Windows.zip" -Force
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: WISAM-AI-COMPUTER-AGENT-Windows
-          path: dist/WISAM-AI-COMPUTER-AGENT/
+          path: dist/WISAM-AI-COMPUTER-AGENT-Windows.zip
           if-no-files-found: error
