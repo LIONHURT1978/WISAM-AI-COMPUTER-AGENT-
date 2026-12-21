@@ -1,4 +1,4 @@
-name: Windows CI
+name: Windows CI and Installer
 
 on:
   push:
@@ -35,9 +35,28 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path "dist/WISAM-AI-COMPUTER-AGENT/*" -DestinationPath "dist/WISAM-AI-COMPUTER-AGENT-Windows.zip" -Force
 
-      - name: Upload Windows build
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $compiler)) { throw "Inno Setup compiler not found: $compiler" }
+          & $compiler "installer\WISAM-AI-COMPUTER-AGENT.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+      - name: Upload Windows portable build
         uses: actions/upload-artifact@v4
         with:
-          name: WISAM-AI-COMPUTER-AGENT-Windows
+          name: WISAM-AI-COMPUTER-AGENT-Windows-Portable
           path: dist/WISAM-AI-COMPUTER-AGENT-Windows.zip
+          if-no-files-found: error
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: WISAM-AI-COMPUTER-AGENT-Windows-Setup
+          path: dist/installer/WISAM-AI-COMPUTER-AGENT-Setup.exe
           if-no-files-found: error
