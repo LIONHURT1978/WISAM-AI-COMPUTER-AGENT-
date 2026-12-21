@@ -17,6 +17,11 @@ Allowed kinds and payloads:
 - search_files: {"query":"..."}
 - create_text_file: {"filename":"name.txt","content":"..."}
 - open_file: {"path":"full path to an existing file inside the user's Desktop, Documents, or Downloads folder"}
+- type_text: {"text":"text to type in the currently focused window"}
+- press_key: {"key":"enter"|"tab"|"esc"|"space"|"up"|"down"|"left"|"right"|"home"|"end"|"pageup"|"pagedown"}
+- hotkey: {"keys":["ctrl","c"]} (only common allowlisted shortcuts)
+- mouse_click: {"x":integer,"y":integer} for one left click; only when the user explicitly gives coordinates
+Typing and clicking affect the currently focused screen. Never invent mouse coordinates.
 Never propose shell commands, scripts, deletion, registry changes, credential access,
 security changes, or actions outside this allowlist. If unsure, return action null.
 Keep the message concise and in Arabic. The application will ask the user before
