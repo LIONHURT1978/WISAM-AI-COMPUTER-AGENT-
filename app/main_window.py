@@ -1,13 +1,13 @@
-from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtCore import QThread, Signal, Qt, QTimer
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+    QApplication, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
     QPushButton, QTextEdit, QVBoxLayout, QWidget
 )
 
 from app.settings_dialog import SettingsDialog
 from core.agent import Agent
 from core.config import load_config, save_config
-from core.llm import ask_model
+from core.llm import ask_model\nimport pyautogui
 
 
 class AIWorker(QThread):
@@ -62,7 +62,7 @@ class MainWindow(QMainWindow):
         self.prompt.setPlaceholderText("مثال: افتح موقع GitHub أو أنشئ ملفاً...")
         self.prompt.returnPressed.connect(self.submit_prompt)
         row.addWidget(self.prompt, 1)
-        self.send_button = QPushButton("إرسال")
+        self.voice_button = QPushButton("🎙 إملاء صوتي")\n        self.voice_button.setToolTip("يفتح الإملاء الصوتي المدمج في Windows (Win + H) داخل مربع الكتابة.")\n        self.voice_button.clicked.connect(self.start_windows_dictation)\n        row.addWidget(self.voice_button)\n        self.send_button = QPushButton("إرسال")
         self.send_button.clicked.connect(self.submit_prompt)
         row.addWidget(self.send_button)
         layout.addLayout(row)
