@@ -96,23 +96,28 @@ def execute_action(action: PendingAction) -> str:
         return f"تم إنشاء الملف: {target}"
 
     if action.kind == "type_text":
-        # Clipboard paste supports Arabic and other Unicode text on Windows.
-        # Windows handles Ctrl+V asynchronously; restoring the old clipboard
-        # immediately can replace the text before the target app reads it.
+        # Arabic/Unicode text is pasted through the Windows clipboard.
+        # Verify the clipboard contents and allow the target window to process Ctrl+V.
+        text_to_type = data["text"]
         try:
             previous_clipboard = pyperclip.paste()
         except Exception:
             previous_clipboard = None
-        pyperclip.copy(data["text"])
+        pyperclip.copy(text_to_type)
         try:
+            time.sleep(0.25)
+            if pyperclip.paste() != text_to_type:
+                pyperclip.copy(text_to_type)
+                time.sleep(0.25)
+            if pyperclip.paste() != text_to_type:
+                raise RuntimeError("تعذر وضع النص المطلوب في الحافظة؛ لم يتم إرسال اختصار اللصق.")
             pyautogui.hotkey("ctrl", "v")
-            # Give the foreground application enough time to consume the
-            # clipboard data before restoring the user's previous clipboard.
-            time.sleep(0.6)
+            # Clipboard reads by Notepad and other Windows apps can be delayed.
+            time.sleep(1.5)
         finally:
             if previous_clipboard is not None:
                 pyperclip.copy(previous_clipboard)
-        return "تم لصق النص في النافذة النشطة."
+        return "تم إرسال النص إلى النافذة النشطة عبر اللصق."
 
     if action.kind == "press_key":
         key = "esc" if data["key"].lower() == "escape" else data["key"].lower()
