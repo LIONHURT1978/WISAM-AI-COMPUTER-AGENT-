@@ -192,10 +192,15 @@ class MainWindow(QMainWindow):
         dialog_layout.addWidget(buttons)
 
         if dialog.exec() == QDialog.DialogCode.Accepted:
+            user_screen_request = self.prompt.text().strip()
+            self.prompt.clear()
+            if user_screen_request:
+                self.append_message("أنت", user_screen_request)
+            else:
+                user_screen_request = "حلل صورة الشاشة الحالية واشرح ما يظهر فيها باللغة العربية."
             self.append_message("النظام", "وافقت على إرسال صورة الشاشة إلى مزود الذكاء الاصطناعي.")
             self.start_ai_request(
-                "حلل صورة الشاشة الحالية. اشرح ما يظهر فيها باللغة العربية، وحدد العناصر أو الأخطاء المرئية. "
-                "لا تفترض أنك تستطيع تنفيذ أي إجراء دون طلب موافقة منفصلة.",
+                user_screen_request + " لا تنفذ أي إجراء دون طلب موافقة منفصلة.",
                 screenshot_bytes=image_bytes,
             )
         else:
