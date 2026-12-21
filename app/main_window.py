@@ -131,7 +131,7 @@ class MainWindow(QMainWindow):
     def confirm_action(self, action) -> None:
         answer = QMessageBox.question(
             self, "تأكيد تنفيذ الإجراء",
-            f"{action.description}\n\nهل توافق على التنفيذ؟",
+            f"{action.description}\n\nتنبيه: قد تؤثر الكتابة أو النقر على النافذة النشطة حالياً. تأكد من أن النافذة والمؤشر في المكان الصحيح.\n\nهل توافق على التنفيذ؟",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
