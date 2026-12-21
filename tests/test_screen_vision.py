@@ -139,3 +139,17 @@ def test_provider_429_has_clear_arabic_message():
     response = httpx.Response(429, request=httpx.Request("POST", "https://example.com"))
     with pytest.raises(RuntimeError, match="تجاوزت حد الاستخدام المجاني"):
         _raise_provider_error(response)
+
+
+def test_validates_ordered_multi_step_action_plan():
+    raw = [
+        {"kind": "open_app", "description": "فتح المفكرة", "payload": {"app": "notepad"}},
+        {"kind": "type_text", "description": "كتابة النص", "payload": {"text": "أهلاً وسام"}},
+    ]
+    actions = _validate_proposal(raw)
+    assert [action.kind for action in actions] == ["open_app", "type_text"]
+
+
+def test_rejects_multi_step_plan_with_too_many_actions():
+    with pytest.raises(ValueError):
+        _validate_proposal([None] * 6)
