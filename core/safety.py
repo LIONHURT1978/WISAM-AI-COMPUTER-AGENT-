@@ -66,4 +66,14 @@ def validate_action(action: PendingAction) -> None:
             raise ValueError("اسم الملف غير صالح.")
         _text(data["content"], "content", 100_000, allow_empty=True)
     elif action.kind == "open_file":
-        _text(data["path"], "path", 2048)
+        raw_path = _text(data["path"], "path", 2048)
+        try:
+            candidate = Path(raw_path).expanduser().resolve(strict=True)
+        except (OSError, RuntimeError):
+            raise ValueError("الملف المحدد غير موجود أو لا يمكن الوصول إليه.") from None
+        if not candidate.is_file():
+            raise ValueError("المسار المحدد ليس ملفاً عادياً.")
+        home = Path.home()
+        allowed_roots = [(home / name).resolve() for name in ("Desktop", "Documents", "Downloads")]
+        if not any(candidate == root or root in candidate.parents for root in allowed_roots):
+            raise ValueError("يسمح بفتح الملفات من سطح المكتب والمستندات والتنزيلات فقط.")
