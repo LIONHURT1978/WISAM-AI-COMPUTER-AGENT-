@@ -99,6 +99,15 @@ def _parse_json_response(content: str) -> dict:
     return parsed
 
 
+def _gemini_model_name(model: str) -> str:
+    model_name = model.strip()
+    if model_name.startswith("models/"):
+        model_name = model_name[len("models/"):]
+    if model_name == "gemini-2.5-flash":
+        model_name = "gemini-3.5-flash-lite"
+    return model_name
+
+
 def _ask_gemini(
     config: AppConfig,
     user_text: str,
@@ -111,7 +120,7 @@ def _ask_gemini(
         base = "https://generativelanguage.googleapis.com/v1beta"
     if base.endswith("/models"):
         base = base[:-7]
-    model = quote(config.model.strip(), safe=".-_")
+    model = quote(_gemini_model_name(config.model), safe=".-_")
     endpoint = f"{base}/models/{model}:generateContent"
 
     parts = [{"text": user_text[:6000]}]
