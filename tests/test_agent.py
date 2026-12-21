@@ -41,3 +41,9 @@ def test_safety_rejects_unknown_action() -> None:
     except ValueError:
         return
     raise AssertionError("Unknown action should be rejected")
+
+
+def test_combined_notepad_and_typing_request_is_routed_to_ai_planner() -> None:
+    result = make_agent().handle("افتح المفكرة واكتب أهلاً وسام")
+    assert result.action is None
+    assert "خطوات" in result.message
