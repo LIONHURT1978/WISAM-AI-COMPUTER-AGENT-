@@ -23,7 +23,7 @@ class SettingsDialog(QDialog):
         self.base_url = QLineEdit(config.base_url)
         self.base_url.setPlaceholderText("https://generativelanguage.googleapis.com/v1beta")
         self.model = QLineEdit(config.model)
-        self.model.setPlaceholderText("gemini-2.5-flash أو اسم نموذج متاح لحسابك")
+        self.model.setPlaceholderText("gemini-3.5-flash-lite")
         self.api_key = QLineEdit(config.api_key)
         self.api_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.api_key.setPlaceholderText("مفتاح Gemini API أو OpenAI API")
@@ -33,7 +33,7 @@ class SettingsDialog(QDialog):
         layout.addLayout(form)
         hint = QLabel(
             "إعداد Gemini المقترح: العنوان https://generativelanguage.googleapis.com/v1beta "
-            "واسم النموذج gemini-2.5-flash. تختلف الإتاحة والحصص المجانية حسب الحساب والمنطقة."
+            "واسم النموذج gemini-3.5-flash-lite. يمكنك تغييره إلى نموذج متاح لحسابك. تختلف الإتاحة والحصص المجانية حسب الحساب والمنطقة."
         )
         hint.setWordWrap(True)
         layout.addWidget(hint)
