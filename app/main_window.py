@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (
 from app.settings_dialog import SettingsDialog
 from core.agent import Agent
 from core.config import load_config, save_config
-from core.llm import ask_model\nimport pyautogui
+from core.llm import ask_model
+import pyautogui
 
 
 class AIWorker(QThread):
@@ -62,7 +63,11 @@ class MainWindow(QMainWindow):
         self.prompt.setPlaceholderText("مثال: افتح موقع GitHub أو أنشئ ملفاً...")
         self.prompt.returnPressed.connect(self.submit_prompt)
         row.addWidget(self.prompt, 1)
-        self.voice_button = QPushButton("🎙 إملاء صوتي")\n        self.voice_button.setToolTip("يفتح الإملاء الصوتي المدمج في Windows (Win + H) داخل مربع الكتابة.")\n        self.voice_button.clicked.connect(self.start_windows_dictation)\n        row.addWidget(self.voice_button)\n        self.send_button = QPushButton("إرسال")
+        self.voice_button = QPushButton("🎙 إملاء صوتي")
+        self.voice_button.setToolTip("يفتح الإملاء الصوتي المدمج في Windows (Win + H) داخل مربع الكتابة.")
+        self.voice_button.clicked.connect(self.start_windows_dictation)
+        row.addWidget(self.voice_button)
+        self.send_button = QPushButton("إرسال")
         self.send_button.clicked.connect(self.submit_prompt)
         row.addWidget(self.send_button)
         layout.addLayout(row)
@@ -131,7 +136,11 @@ class MainWindow(QMainWindow):
     def confirm_action(self, action) -> None:
         answer = QMessageBox.question(
             self, "تأكيد تنفيذ الإجراء",
-            f"{action.description}\n\nتنبيه: قد تؤثر الكتابة أو النقر على النافذة النشطة حالياً. تأكد من أن النافذة والمؤشر في المكان الصحيح.\n\nهل توافق على التنفيذ؟",
+            f"{action.description}
+
+تنبيه: قد تؤثر الكتابة أو النقر على النافذة النشطة حالياً. تأكد من أن النافذة والمؤشر في المكان الصحيح.
+
+هل توافق على التنفيذ؟",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
