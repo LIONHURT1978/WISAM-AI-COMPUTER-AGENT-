@@ -5,6 +5,7 @@ import webbrowser
 from pathlib import Path
 
 import pyautogui
+import pyperclip
 
 from core.safety import PendingAction, validate_action
 
@@ -94,8 +95,18 @@ def execute_action(action: PendingAction) -> str:
         return f"تم إنشاء الملف: {target}"
 
     if action.kind == "type_text":
-        pyautogui.write(data["text"], interval=0.015)
-        return "تمت كتابة النص في النافذة النشطة."
+        # Clipboard paste supports Arabic and other Unicode text on Windows.
+        try:
+            previous_clipboard = pyperclip.paste()
+        except Exception:
+            previous_clipboard = None
+        pyperclip.copy(data["text"])
+        try:
+            pyautogui.hotkey("ctrl", "v")
+        finally:
+            if previous_clipboard is not None:
+                pyperclip.copy(previous_clipboard)
+        return "تم لصق النص في النافذة النشطة."
 
     if action.kind == "press_key":
         key = "esc" if data["key"].lower() == "escape" else data["key"].lower()
