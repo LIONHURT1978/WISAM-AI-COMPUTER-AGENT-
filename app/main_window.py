@@ -319,7 +319,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             self.append_message("خطأ", f"فشلت الخطوة: {exc}. تم إيقاف بقية المهمة.")
             return
-        delay_ms = 1400 if action.kind == "open_app" else 350
+        delay_ms = 2200 if action.kind == "open_app" else 500
         QTimer.singleShot(delay_ms, lambda: self._run_action_sequence(actions, index + 1))
 
     def _confirm_single_sensitive_action(self, action) -> None:
