@@ -17,16 +17,19 @@ class AIWorker(QThread):
     completed = Signal(str, object)
     failed = Signal(str)
 
-    def __init__(self, config, prompt: str, screenshot_bytes: bytes | None = None) -> None:
+    def __init__(self, config, prompt: str, screenshot_bytes: bytes | None = None, screenshot_size=None, screen_size=None) -> None:
         super().__init__()
         self.config = config
         self.prompt_text = prompt
         self.screenshot_bytes = screenshot_bytes
+        self.screenshot_size = screenshot_size
+        self.screen_size = screen_size
 
     def run(self) -> None:
         try:
             message, action = ask_model(
-                self.config, self.prompt_text, screenshot_bytes=self.screenshot_bytes
+                self.config, self.prompt_text, screenshot_bytes=self.screenshot_bytes,
+                screenshot_size=self.screenshot_size, screen_size=self.screen_size
             )
             self.completed.emit(message, action)
         except Exception as exc:
@@ -123,7 +126,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(250, lambda: pyautogui.hotkey("win", "h"))
         self.status.setText("الإملاء الصوتي من Windows جاهز. تحدث، ثم اضغط إرسال.")
 
-    def _capture_screen_bytes(self) -> tuple[QPixmap, bytes]:
+    def _capture_screen_bytes(self) -> tuple[QPixmap, bytes, tuple[int, int], tuple[int, int]]:
         screen = QApplication.primaryScreen()
         if screen is None:
             raise RuntimeError("لم يتم العثور على شاشة لالتقاط صورتها.")
@@ -144,7 +147,8 @@ class MainWindow(QMainWindow):
             image_bytes = bytes(buffer.data())
         finally:
             buffer.close()
-        return preview, image_bytes
+        screen_width, screen_height = pyautogui.size()
+        return preview, image_bytes, (preview.width(), preview.height()), (screen_width, screen_height)
 
     def capture_screen_for_analysis(self) -> None:
         if self.worker is not None and self.worker.isRunning():
@@ -156,7 +160,7 @@ class MainWindow(QMainWindow):
             )
             return
         try:
-            preview, image_bytes = self._capture_screen_bytes()
+            preview, image_bytes, screenshot_size, screen_size = self._capture_screen_bytes()
         except Exception as exc:
             QMessageBox.critical(self, "تعذر التقاط الشاشة", str(exc))
             return
@@ -201,7 +205,7 @@ class MainWindow(QMainWindow):
             self.append_message("النظام", "وافقت على إرسال صورة الشاشة إلى مزود الذكاء الاصطناعي.")
             self.start_ai_request(
                 user_screen_request + " لا تنفذ أي إجراء دون طلب موافقة منفصلة.",
-                screenshot_bytes=image_bytes,
+                screenshot_bytes=image_bytes, screenshot_size=screenshot_size, screen_size=screen_size,
             )
         else:
             self.append_message("النظام", "تم إلغاء إرسال صورة الشاشة. لم تُرسل الصورة.")
@@ -222,14 +226,18 @@ class MainWindow(QMainWindow):
         else:
             self.append_message("WISAM AI", result.message)
 
-    def start_ai_request(self, prompt: str, screenshot_bytes: bytes | None = None) -> None:
+    def start_ai_request(
+        self, prompt: str, screenshot_bytes: bytes | None = None,
+        screenshot_size: tuple[int, int] | None = None,
+        screen_size: tuple[int, int] | None = None,
+    ) -> None:
         if self.worker is not None and self.worker.isRunning():
             return
         self.status.setText("يفكر WISAM AI...")
         self.send_button.setEnabled(False)
         self.screen_button.setEnabled(False)
         self.voice_button.setEnabled(False)
-        self.worker = AIWorker(self.config, prompt, screenshot_bytes)
+        self.worker = AIWorker(self.config, prompt, screenshot_bytes, screenshot_size, screen_size)
         self.worker.completed.connect(self.on_ai_completed)
         self.worker.failed.connect(self.on_ai_failed)
         self.worker.finished.connect(self.on_worker_finished)
@@ -255,8 +263,11 @@ class MainWindow(QMainWindow):
         self.worker = None
 
     def confirm_action(self, action) -> None:
+        action_details = action.description
+        if action.kind == "mouse_click":
+            action_details += f"\nموقع النقرة على الشاشة: ({action.payload['x']}, {action.payload['y']})"
         warning = (
-            f"{action.description}\n\n"
+            f"{action_details}\n\n"
             "تنبيه: قد تؤثر الكتابة أو النقر على النافذة النشطة حالياً. "
             "تأكد من أن النافذة والمؤشر في المكان الصحيح.\n\n"
             "هل توافق على التنفيذ؟"
