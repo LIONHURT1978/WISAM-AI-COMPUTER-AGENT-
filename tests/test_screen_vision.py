@@ -89,7 +89,7 @@ def test_gemini_payload_supports_image_bytes(monkeypatch):
         "حلل الشاشة", b"png-data", timeout=httpx.Timeout(10),
     )
     assert content == '{"message":"تم","action":null}'
-    assert captured["endpoint"].endswith("/models/gemini-2.5-flash:generateContent")
+    assert captured["endpoint"].endswith("/models/gemini-3.5-flash-lite:generateContent")
     assert captured["headers"]["x-goog-api-key"] == "secret"
     parts = captured["body"]["contents"][0]["parts"]
     assert parts[0]["text"] == "حلل الشاشة"
