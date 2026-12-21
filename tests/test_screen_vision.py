@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from core.config import AppConfig
+from core.safety import PendingAction, is_safe_sequence_newline
 from core.llm import (
     _ask_gemini, _build_user_content, _parse_json_response, _raise_provider_error,
     _validate_proposal, ask_model,
@@ -158,3 +159,21 @@ def test_allows_multi_step_plan_up_to_ten_actions():
 def test_rejects_multi_step_plan_with_more_than_ten_actions():
     with pytest.raises(ValueError):
         _validate_proposal([None] * 11)
+
+
+def test_enter_between_two_typing_steps_is_a_safe_line_break():
+    actions = [
+        PendingAction("type_text", "كتابة السطر الأول", {"text": "مرحبا"}),
+        PendingAction("press_key", "الانتقال إلى السطر التالي", {"key": "enter"}),
+        PendingAction("type_text", "كتابة السطر الثاني", {"text": "وسام"}),
+    ]
+    assert is_safe_sequence_newline(actions, 1)
+
+
+def test_enter_outside_two_typing_steps_is_not_auto_approved():
+    actions = [
+        PendingAction("open_app", "فتح المفكرة", {"app": "notepad"}),
+        PendingAction("press_key", "Enter", {"key": "enter"}),
+        PendingAction("type_text", "كتابة نص", {"text": "وسام"}),
+    ]
+    assert not is_safe_sequence_newline(actions, 1)
