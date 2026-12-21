@@ -1,6 +1,6 @@
 import base64
 import json
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -81,11 +81,80 @@ def _build_user_content(user_text: str, screenshot_bytes: bytes | None = None) -
     encoded_image = base64.b64encode(screenshot_bytes).decode("ascii")
     return [
         {"type": "text", "text": user_text[:6000]},
-        {
-            "type": "image_url",
-            "image_url": {"url": f"data:image/png;base64,{encoded_image}"},
-        },
+        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded_image}"}},
     ]
+
+
+def _parse_json_response(content: str) -> dict:
+    parsed = json.loads(content)
+    if (
+        not isinstance(parsed, dict)
+        or set(parsed) != {"message", "action"}
+        or not isinstance(parsed.get("message"), str)
+    ):
+        raise ValueError("لم يُرجع نموذج الذكاء الاصطناعي رداً بالتنسيق المطلوب.")
+    return parsed
+
+
+def _ask_gemini(
+    config: AppConfig,
+    user_text: str,
+    screenshot_bytes: bytes | None,
+    *,
+    timeout: httpx.Timeout,
+) -> str:
+    base = config.base_url.strip().rstrip("/")
+    if not base:
+        base = "https://generativelanguage.googleapis.com/v1beta"
+    if base.endswith("/models"):
+        base = base[:-7]
+    model = quote(config.model.strip(), safe=".-_")
+    endpoint = f"{base}/models/{model}:generateContent"
+
+    parts = [{"text": user_text[:6000]}]
+    if screenshot_bytes is not None:
+        parts.append({
+            "inline_data": {
+                "mime_type": "image/png",
+                "data": base64.b64encode(screenshot_bytes).decode("ascii"),
+            }
+        })
+    body = {
+        "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [{"role": "user", "parts": parts}],
+        "generation_config": {
+            "temperature": 0.2,
+            "response_mime_type": "application/json",
+        },
+    }
+    headers = {"x-goog-api-key": config.api_key.strip(), "Content-Type": "application/json"}
+    with httpx.Client(timeout=timeout) as client:
+        response = client.post(endpoint, headers=headers, json=body)
+        _raise_provider_error(response)
+    data = response.json()
+    try:
+        return "".join(part.get("text", "") for part in data["candidates"][0]["content"]["parts"])
+    except (KeyError, IndexError, TypeError) as exc:
+        raise ValueError("لم يُرجع Gemini محتوى صالحاً. تحقق من اسم النموذج وحدود الاستخدام.") from exc
+
+
+def _raise_provider_error(response: httpx.Response) -> None:
+    if response.status_code == 429:
+        raise RuntimeError(
+            "تجاوزت حد الاستخدام المجاني أو حد الطلبات المؤقت لدى مزود الذكاء الاصطناعي (429). "
+            "انتظر قليلاً، وتحقق من حصة Gemini API في Google AI Studio."
+        )
+    if response.status_code in (401, 403):
+        raise RuntimeError("رفض مزود الذكاء الاصطناعي مفتاح API. تحقق من المفتاح وصلاحيات المشروع.")
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        detail = ""
+        try:
+            detail = response.json().get("error", {}).get("message", "")
+        except (ValueError, AttributeError):
+            pass
+        raise RuntimeError(f"خطأ من مزود الذكاء الاصطناعي ({response.status_code}): {detail or response.reason_phrase}") from exc
 
 
 def ask_model(
@@ -98,48 +167,47 @@ def ask_model(
     if not config.base_url.strip() or not config.model.strip() or not config.api_key.strip():
         raise RuntimeError("للاستخدام الذكي، افتح الإعدادات وأدخل عنوان الخدمة واسم النموذج ومفتاح API.")
     base = config.base_url.strip().rstrip("/")
-    endpoint = base if base.endswith("/chat/completions") else base + "/chat/completions"
-    parsed_endpoint = urlparse(endpoint)
-    if parsed_endpoint.scheme not in {"http", "https"} or not parsed_endpoint.netloc:
+    parsed_base = urlparse(base)
+    if parsed_base.scheme not in {"http", "https"} or not parsed_base.netloc:
         raise ValueError("عنوان API يجب أن يبدأ بـ http:// أو https://")
 
     if screenshot_bytes is None and (screenshot_size is not None or screen_size is not None):
         raise ValueError("لا يمكن تمرير أبعاد شاشة دون صورة.")
     if screenshot_bytes is not None and (screenshot_size is None or screen_size is None):
         raise ValueError("أبعاد صورة الشاشة مطلوبة للتحقق من إحداثيات العناصر.")
+    if screenshot_bytes is not None:
+        _build_user_content(user_text, screenshot_bytes)
 
-    user_content = _build_user_content(user_text, screenshot_bytes)
-    if screenshot_size and screen_size:
-        user_content[0]["text"] += (
-            f"\nأبعاد الصورة المرفقة: {screenshot_size[0]}×{screenshot_size[1]} بكسل. "
-            "إذا طلب المستخدم النقر صراحة على عنصر مرئي غير حساس، أعد إحداثيات مركزه بالبكسل ضمن الصورة."
-        )
+    timeout = httpx.Timeout(60.0, connect=10.0)
+    if "generativelanguage.googleapis.com" in parsed_base.netloc:
+        content = _ask_gemini(config, user_text, screenshot_bytes, timeout=timeout)
+    else:
+        endpoint = base if base.endswith("/chat/completions") else base + "/chat/completions"
+        user_content = _build_user_content(user_text, screenshot_bytes)
+        if screenshot_size and screen_size:
+            user_content[0]["text"] += (
+                f"\nأبعاد الصورة المرفقة: {screenshot_size[0]}×{screenshot_size[1]} بكسل. "
+                "إذا طلب المستخدم النقر صراحة على عنصر مرئي غير حساس، أعد إحداثيات مركزه بالبكسل ضمن الصورة."
+            )
+        headers = {"Authorization": f"Bearer {config.api_key}", "Content-Type": "application/json"}
+        body = {
+            "model": config.model.strip(),
+            "temperature": 0.2,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_content},
+            ],
+            "response_format": {"type": "json_object"},
+        }
+        with httpx.Client(timeout=timeout) as client:
+            response = client.post(endpoint, headers=headers, json=body)
+            _raise_provider_error(response)
+        try:
+            content = response.json()["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ValueError("لم يُرجع مزود API استجابة صالحة.") from exc
 
-    headers = {
-        "Authorization": f"Bearer {config.api_key}",
-        "Content-Type": "application/json",
-    }
-    body = {
-        "model": config.model.strip(),
-        "temperature": 0.2,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_content},
-        ],
-        "response_format": {"type": "json_object"},
-    }
-    with httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
-        response = client.post(endpoint, headers=headers, json=body)
-        response.raise_for_status()
-    data = response.json()
-    content = data["choices"][0]["message"]["content"]
-    parsed = json.loads(content)
-    if (
-        not isinstance(parsed, dict)
-        or set(parsed) != {"message", "action"}
-        or not isinstance(parsed.get("message"), str)
-    ):
-        raise ValueError("لم يُرجع نموذج الذكاء الاصطناعي رداً بالتنسيق المطلوب.")
+    parsed = _parse_json_response(content)
     action = _validate_proposal(
         parsed.get("action"),
         screenshot_size=screenshot_size,
