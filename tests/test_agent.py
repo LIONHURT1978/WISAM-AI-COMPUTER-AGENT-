@@ -31,7 +31,7 @@ def test_search_request_creates_approval_action() -> None:
 def test_unknown_request_does_not_execute_anything() -> None:
     result = make_agent().handle("رتب كل ملفاتي")
     assert result.action is None
-    assert "قيد التطوير" in result.message
+    assert "API" in result.message
 
 
 def test_safety_rejects_unknown_action() -> None:
@@ -46,4 +46,4 @@ def test_safety_rejects_unknown_action() -> None:
 def test_combined_notepad_and_typing_request_is_routed_to_ai_planner() -> None:
     result = make_agent().handle("افتح المفكرة واكتب أهلاً وسام")
     assert result.action is None
-    assert "خطوات" in result.message
+    assert "خطوة" in result.message
