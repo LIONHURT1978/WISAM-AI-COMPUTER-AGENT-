@@ -44,6 +44,10 @@ def validate_action(action: PendingAction) -> None:
         "search_files": {"query"},
         "create_text_file": {"filename", "content"},
         "open_file": {"path"},
+        "type_text": {"text"},
+        "press_key": {"key"},
+        "hotkey": {"keys"},
+        "mouse_click": {"x", "y"},
     }
     if set(action.payload) != schemas[action.kind]:
         raise ValueError("حقول الإجراء لا تطابق الحقول المسموحة.")
@@ -65,6 +69,27 @@ def validate_action(action: PendingAction) -> None:
         if filename in {".", ".."} or Path(filename).name != filename or any(c in filename for c in '<>:"/\\|?*'):
             raise ValueError("اسم الملف غير صالح.")
         _text(data["content"], "content", 100_000, allow_empty=True)
+    elif action.kind == "type_text":
+        _text(data["text"], "text", 2000)
+    elif action.kind == "press_key":
+        if _text(data["key"], "key", 20).lower() not in {
+            "enter", "tab", "esc", "escape", "space", "up", "down",
+            "left", "right", "home", "end", "pageup", "pagedown",
+        }:
+            raise ValueError("هذا المفتاح غير موجود ضمن قائمة المفاتيح الآمنة.")
+    elif action.kind == "hotkey":
+        keys = data["keys"]
+        allowed = {
+            ("ctrl", "a"), ("ctrl", "c"), ("ctrl", "v"), ("ctrl", "x"),
+            ("ctrl", "s"), ("ctrl", "f"), ("ctrl", "z"), ("ctrl", "y"),
+            ("alt", "tab"),
+        }
+        if not isinstance(keys, list) or tuple(k.lower() for k in keys if isinstance(k, str)) not in allowed or len(keys) != 2:
+            raise ValueError("اختصار لوحة المفاتيح غير مسموح به.")
+    elif action.kind == "mouse_click":
+        x, y = data["x"], data["y"]
+        if type(x) is not int or type(y) is not int or not (0 <= x <= 32767 and 0 <= y <= 32767):
+            raise ValueError("إحداثيات النقر غير صالحة.")
     elif action.kind == "open_file":
         raw_path = _text(data["path"], "path", 2048)
         try:
