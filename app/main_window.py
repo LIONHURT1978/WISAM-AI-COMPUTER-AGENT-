@@ -263,6 +263,9 @@ class MainWindow(QMainWindow):
         self.worker = None
 
     def confirm_action(self, action) -> None:
+        if isinstance(action, list):
+            self._confirm_action_sequence(action, 0)
+            return
         action_details = action.description
         if action.kind == "mouse_click":
             action_details += f"\nموقع النقرة على الشاشة: ({action.payload['x']}, {action.payload['y']})"
@@ -287,6 +290,35 @@ class MainWindow(QMainWindow):
                 self.append_message("خطأ", f"تعذر تنفيذ الإجراء: {exc}")
         else:
             self.append_message("النظام", "تم إلغاء الإجراء بناءً على اختيارك.")
+
+    def _confirm_action_sequence(self, actions, index: int) -> None:
+        if index >= len(actions):
+            self.append_message("النظام", "اكتملت جميع خطوات المهمة.")
+            return
+        action = actions[index]
+        self.append_message("النظام", f"الخطوة {index + 1} من {len(actions)}: {action.description}")
+        details = action.description
+        if action.kind == "mouse_click":
+            details += f"\\nموقع النقرة على الشاشة: ({action.payload['x']}, {action.payload['y']})"
+        answer = QMessageBox.question(
+            self,
+            "تأكيد خطوة من المهمة",
+            f"{details}\\n\\nهل توافق على تنفيذ هذه الخطوة؟",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            self.append_message("النظام", "أُلغيت هذه الخطوة وتوقفت بقية خطوات المهمة.")
+            return
+        try:
+            outcome = self.agent.execute(action)
+            self.append_message("النتيجة", outcome)
+        except Exception as exc:
+            self.append_message("خطأ", f"تعذر تنفيذ الخطوة: {exc}. تم إيقاف بقية الخطوات.")
+            return
+        # Wait for Windows to create/focus a newly launched app before typing.
+        delay_ms = 1100 if action.kind == "open_app" else 250
+        QTimer.singleShot(delay_ms, lambda: self._confirm_action_sequence(actions, index + 1))
 
     def stop_agent(self) -> None:
         self.agent.request_stop()
